@@ -1,0 +1,1 @@
+This folder holds all components of the application.

@@ -1,0 +1,1 @@
+This folder holds constant values.
