@@ -1,11 +1,7 @@
 import React from 'react';
 import { useRouter } from "expo-router";
 import { FlatList, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
-
-export interface Category {
-  id: string;
-  name: string;
-}
+import { Category } from '../constants/types';
 
 interface Props {
   categories: Category[];
@@ -22,16 +18,16 @@ const CategorySelector = ({ categories, selectedId, onSelect }:Props) => {
       <FlatList
         data={categories}
         horizontal
-        keyExtractor={(item) => item.id}
+        keyExtractor={(item) => String(item.id)}
         showsHorizontalScrollIndicator={false}
         renderItem={({ item }) => {
-          const isActive = item.id === selectedId;
+          const isActive = String(item.id) === selectedId;
 
           return (
             <TouchableOpacity
               style={[styles.item, isActive && styles.activeItem]}
               onPress={() => {
-                onSelect(item.id);
+                onSelect(String(item.id));
                 router.push({
                     pathname: "/categories",
                     params: { id: item.id 

@@ -1,201 +1,253 @@
 import { useRouter } from 'expo-router';
-import React from 'react';
-import { Dimensions } from 'react-native';
-import { FlatList, Image, ImageSourcePropType, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import React, { useCallback, useEffect, useState } from 'react';
+import {
+  ActivityIndicator,
+  Dimensions, FlatList, Image,
+  ListRenderItem,
+  RefreshControl,
+  StyleSheet, Text,
+  TouchableOpacity, View, StatusBar
+} from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { Product } from '../../../constants/Product';
+import { Ionicons } from '@expo/vector-icons';
 
-import CategorySelector, { Category } from '../../../components/CategorySelector';
+import Header from '@/components/Header';
+import CategorySelector from '../../../components/CategorySelector';
+import HomeBanner from '../../../components/HomeBanner';
 
+import { Category, Product } from '../../../constants/types';
+import { fetchCategories, fetchProducts, initDatabase, resetDatabase } from '../../../services/db-service';
+import { getProductImage } from '../../../utils/imageMap';
 
 const { width } = Dimensions.get("window");
-const CARD_WIDTH = (width - 40) / 2;
-
-import { useState } from 'react';
-
-export const categories: Category[] = [
-  { id: '1', name: 'Tất cả' },
-  { id: '2', name: 'Áo quần' },
-  { id: '3', name: 'Giày dép' },
-  { id: '4', name: 'Phụ kiện' },
-  { id: '5', name: 'Công nghệ' },
-];
-
-
-
-// Mảng chứa các hình ảnh sản phẩm
-const productImages: ImageSourcePropType[] = [
-  require('../../../assets/book_images/hinh1.jpg'),
-  require('../../../assets/book_images/hinh2.jpg'),
-    require('../../../assets/book_images/hinh3.jpg'),
-    require('../../../assets/book_images/hinh4.jpg'),
-];
-
-// Danh sách sản phẩm với hình ảnh ngẫu nhiên
-export const products: Product[] = [
-    { id: '1', name: 'Áo Thun Nam', price: '200.000đ', categoryId: '2', image: productImages[Math.floor(Math.random() * productImages.length)] },
-    { id: '2', name: 'Giày Sneakers', price: '1.200.000đ', categoryId: '3', image: productImages[Math.floor(Math.random() * productImages.length)] },
-    { id: '3', name: 'Đồng Hồ Thông Minh', price: '3.500.000đ', categoryId: '5', image: productImages[Math.floor(Math.random() * productImages.length)] },
-    { id: '4', name: 'Túi Xách Nữ', price: '850.000đ', categoryId: '4', image: productImages[Math.floor(Math.random() * productImages.length)] },
-    { id: '5', name: 'Balo Laptop', price: '500.000đ', categoryId: '4', image: productImages[Math.floor(Math.random() * productImages.length)] },
-    { id: '6', name: 'Mũ Lưỡi Trai', price: '150.000đ', categoryId: '4', image: productImages[Math.floor(Math.random() * productImages.length)] },
-    { id: '7', name: 'Kính Mát', price: '900.000đ', categoryId: '4', image: productImages[Math.floor(Math.random() * productImages.length)] },
-    { id: '8', name: 'Áo Khoác Gió', price: '650.000đ', categoryId: '2', image: productImages[Math.floor(Math.random() * productImages.length)] },
-];
+const CARD_WIDTH = (width - 30) / 2;
 
 const HomeScreen = () => {
   const router = useRouter();
-  const [selectedCategory, setSelectedCategory] = useState("1");
+  
+  const [categories, setCategories] = useState<Category[]>([]);
+  const [products, setProducts] = useState<Product[]>([]);
+  const [selectedCategory, setSelectedCategory] = useState<string>("0");
+  const [isLoading, setIsLoading] = useState<boolean>(true);
+  const [refreshing, setRefreshing] = useState<boolean>(false);
 
-  const renderProduct = ({ item }: { item: Product }) => (
+  const loadData = async () => {
+    try {
+      await initDatabase();
+      // await resetDatabase();
+      const [cats, prods] = await Promise.all([
+        fetchCategories(),
+        fetchProducts()
+      ]);
+      setCategories([{ id: 0, name: 'Tất cả' }, ...cats]);
+      setProducts(prods);
+    } catch (error) {
+      console.error("Lỗi load data:", error);
+    } finally {
+      setIsLoading(false);
+      setRefreshing(false);
+    }
+  };
+
+  useEffect(() => {
+    loadData();
+  }, []);
+
+  const onRefresh = useCallback(() => {
+    setRefreshing(true);
+    loadData();
+  }, []);
+
+  const filteredProducts = selectedCategory === "0" 
+    ? products 
+    : products.filter(p => p.categoryId === Number(selectedCategory));
+
+  const renderProduct: ListRenderItem<Product> = ({ item }) => (
     <TouchableOpacity
+      activeOpacity={0.9}
+      style={styles.productCard}
       onPress={() => {
         router.push({
           pathname: "/details",
           params: { 
-            id: item.id
+            id: item.id.toString(),
+            name: item.name,
+            price: item.price.toString(),
+            img: item.img 
           }
         });
       }}
     >
-      <View style={styles.productCard}>
-         {/* Image xử lý sau */}
-         <Image source={item.image} style={styles.productImage} />
-        <Text style={styles.productName}>{item.name}</Text>
-        <Text style={styles.productPrice}>{item.price}</Text>
-        <TouchableOpacity style={styles.buyButton}>
-          <Text style={styles.buyButtonText}>Mua Ngay</Text>
-        </TouchableOpacity>
+      <Image source={getProductImage(item.img)} style={styles.productImage} />
+      <View style={styles.productInfo}>
+        <Text style={styles.productName} numberOfLines={2}>{item.name}</Text>
+        <Text style={styles.productPrice}>
+          {item.price.toLocaleString('vi-VN')} <Text style={{fontSize: 12, textDecorationLine: 'underline'}}>đ</Text>
+        </Text>
+        
+        <View style={styles.cardFooter}>
+           <Text style={styles.soldText}>Đã bán 99+</Text>
+           <TouchableOpacity style={styles.buyButton}>
+             <Ionicons name="cart-outline" size={16} color="#FFF" />
+           </TouchableOpacity>
+        </View>
       </View>
     </TouchableOpacity>
   );
 
-  return (
-    <SafeAreaView style={styles.container}>
-      {/* ... Giữ nguyên UI Banner, Header ... */}
-      {/* Banner */}
-      <Image source={require('../../../assets/book_images/banner.jpg')} style={styles.banner} />
-      {/* <Header/> */}
-      {/* Menu ngang */}
-      <View style={styles.menuContainer}>
-        <TouchableOpacity style={styles.menuItem} onPress={() => router.push('/(root)/(tab)/home')}>
-          <Text style={styles.menuText}>Home</Text>
-        </TouchableOpacity>
-        <TouchableOpacity style={styles.menuItem} onPress={() => router.push('/(root)/about')}>
-          <Text style={styles.menuText}>Giới thiệu</Text>
-        </TouchableOpacity>
-        <TouchableOpacity style={styles.menuItem} onPress={() => router.push('/(root)/categories')}>
-          <Text style={styles.menuText}>Danh mục sản phẩm</Text>
-        </TouchableOpacity>
+  if (isLoading) {
+    return (
+      <View style={styles.centerLoading}>
+        <ActivityIndicator size="large" color="#6200ea" />
       </View>
-      <Text style={styles.welcomeText}>Chào mừng đến với cửa hàng Expo Router!</Text>
-      <CategorySelector
-        categories={categories}
-        selectedId={selectedCategory}
-        onSelect={setSelectedCategory}
-      />
+    );
+  }
+
+  return (
+    <SafeAreaView style={styles.mainContainer}>
+      <StatusBar barStyle="light-content" backgroundColor="#6200ea" />
+      <View style={styles.fixedHeaderContainer}>
+          <Header />
+          <TouchableOpacity 
+            style={styles.fakeSearchBar} 
+            onPress={() => router.push('/search')}
+            activeOpacity={0.9}
+          >
+             <Ionicons name="search" size={20} color="#999" />
+             <Text style={styles.fakeSearchText}>Bạn muốn tìm gì hôm nay?</Text>
+          </TouchableOpacity>
+      </View>
       <FlatList
-        data={products}
-        keyExtractor={(item) => item.id}
+        style={styles.flatList}
+        ListHeaderComponent={() => (
+          <View style={{ paddingBottom: 10 }}>
+            <HomeBanner/>
+            <View style={styles.menuContainer}>
+                <MenuButton title="Trang chủ" onPress={() => router.replace('/(root)/(tab)/home')} active />
+                <MenuButton title="Danh mục" onPress={() => router.push('/categories')} />
+            </View>
+            <View style={styles.sectionHeader}>
+                <Text style={styles.sectionTitle}>Danh mục nổi bật</Text>
+                <TouchableOpacity onPress={() => router.push('/categories')}>
+                     <Text style={styles.seeMoreText}>Xem tất cả</Text>
+                </TouchableOpacity>
+            </View>
+            <CategorySelector
+              categories={categories}
+              selectedId={selectedCategory}
+              onSelect={setSelectedCategory}
+            />
+             <View style={styles.sectionHeader}>
+                 <Text style={styles.sectionTitle}>Gợi ý cho bạn</Text>
+                 <Ionicons name="flame" size={20} color="#FF5722" />
+             </View>
+          </View>
+        )}
+        data={filteredProducts}
+        keyExtractor={(item) => item.id.toString()}
         numColumns={2}
         renderItem={renderProduct}
+        columnWrapperStyle={styles.columnWrapper}
+        showsVerticalScrollIndicator={false}
+        refreshControl={
+          <RefreshControl refreshing={refreshing} onRefresh={onRefresh} colors={['#6200ea']} />
+        }
+        contentContainerStyle={{ paddingBottom: 20 }}
       />
     </SafeAreaView>
   );
 };
 
-const styles = StyleSheet.create({
-  container: { 
-    flex: 1, 
-    backgroundColor: '#FAFAFA',
-    paddingHorizontal: 10,
-  },
-
-  banner: { 
-    width: '100%', 
-    height: 140, 
-    resizeMode: 'cover', 
-    borderRadius: 12,
-    marginTop: 10,
-  },
-
-  menuContainer: { 
-    flexDirection: 'row', 
-    justifyContent: 'space-around', 
-    paddingVertical: 12, 
-    backgroundColor: '#FFF',
-    marginVertical: 10,
-    borderRadius: 10,
-    elevation: 3,
-    shadowColor: '#000',
-    shadowOpacity: 0.1,
-    shadowRadius: 6,
-  },
-
-  menuItem: { 
-    paddingVertical: 6,
-    paddingHorizontal: 12,
-  },
-
-  menuText: { 
-    fontSize: 16, 
-    fontWeight: '600',
-    color: '#333',
-  },
-
-  welcomeText: { 
-    textAlign: 'center', 
-    fontSize: 20, 
-    fontWeight: '700', 
-    marginVertical: 15, 
-    color: '#E91E63',
-  },
-
-  productCard: {
-  width: CARD_WIDTH,
-  backgroundColor: '#FFF',
-  borderRadius: 14,
-  alignItems: 'center',
-  paddingVertical: 15,
-  marginBottom: 15,
-  marginHorizontal: 8,
-  shadowColor: '#000',
-  shadowOpacity: 0.1,
-  shadowRadius: 8,
-  elevation: 4,
-},
-
-productImage: {
-  width: CARD_WIDTH - 30,
-  height: CARD_WIDTH - 30,
-  borderRadius: 12,
-  marginBottom: 10,
-},
-productName: {
-  fontSize: 16,
-  fontWeight: '600',
-  color: '#333',
-  textAlign: 'center',
-},
-productPrice: {
-  fontSize: 14,
-  fontWeight: '500',
-  color: '#E91E63',
-  marginTop: 6,
-},
-buyButton: {
-  marginTop: 10,
-  backgroundColor: '#E91E63',
-  paddingVertical: 8,
-  paddingHorizontal: 20,
-  borderRadius: 20,
-},
-buyButtonText: {
-  color: '#FFF',
-  fontSize: 14,
-  fontWeight: '600',
+interface MenuButtonProps {
+    title: string;
+    onPress: () => void;
+    active?: boolean;
 }
-});
 
+
+
+const MenuButton: React.FC<MenuButtonProps> = ({ title, onPress, active }) => (
+    <TouchableOpacity
+        style={[styles.menuItem, active && styles.menuItemActive]}
+        onPress={onPress}
+    >
+        <Text style={[styles.menuText, active && styles.menuTextActive]}>{title}</Text>
+    </TouchableOpacity>
+);
+
+const styles = StyleSheet.create({
+  mainContainer: { flex: 1, backgroundColor: '#F2F4F8' },
+  centerLoading: { flex: 1, justifyContent: 'center', alignItems: 'center' },
+  
+  fixedHeaderContainer: {
+    backgroundColor: '#6200ea',
+    paddingHorizontal: 15,
+    paddingBottom: 15,
+    borderBottomLeftRadius: 20,
+    borderBottomRightRadius: 20,
+    elevation: 5,
+    zIndex: 10,
+  },
+  fakeSearchBar: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: '#FFF',
+    borderRadius: 25,
+    paddingHorizontal: 15,
+    height: 45,
+    marginTop: 10,
+    elevation: 2,
+  },
+  fakeSearchText: {
+    color: '#999',
+    marginLeft: 10,
+    fontSize: 14,
+  },
+
+  flatList: { paddingHorizontal: 10, paddingTop: 10 },
+  menuContainer: { flexDirection: 'row', justifyContent: 'space-around', backgroundColor: '#FFF', borderRadius: 12, padding: 5, marginVertical: 15, elevation: 2 },
+  menuItem: { paddingVertical: 8, paddingHorizontal: 16, borderRadius: 8 },
+  menuItemActive: { backgroundColor: '#FEF2F2' },
+  menuText: { fontSize: 14, fontWeight: '600', color: '#666' },
+  menuTextActive: { color: '#E91E63' },
+
+  sectionHeader: {
+      flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between',
+      marginTop: 10, marginBottom: 10, paddingHorizontal: 5
+  },
+  sectionTitle: { fontSize: 18, fontWeight: 'bold', color: '#333', marginRight: 5 },
+  seeMoreText: { color: '#6200ea', fontSize: 13, fontWeight: '600' },
+
+  columnWrapper: { justifyContent: 'space-between' },
+  productCard: {
+    width: CARD_WIDTH,
+    backgroundColor: '#FFF',
+    borderRadius: 12,
+    marginBottom: 15,
+    shadowColor: "#000",
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.05,
+    shadowRadius: 4,
+    elevation: 3,
+  },
+  productImage: { 
+      width: '100%', height: CARD_WIDTH, 
+      borderTopLeftRadius: 12, borderTopRightRadius: 12, 
+      resizeMode: 'cover' 
+  },
+  productInfo: { padding: 10 },
+  productName: { 
+      fontSize: 13, fontWeight: '500', color: '#333', 
+      marginBottom: 6, height: 36
+  },
+  productPrice: { fontSize: 16, fontWeight: 'bold', color: '#E91E63' },
+  
+  cardFooter: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginTop: 8 },
+  soldText: { fontSize: 10, color: '#999' },
+  buyButton: { 
+      backgroundColor: '#6200ea', padding: 6, borderRadius: 20,
+      shadowColor: "#6200ea", shadowOpacity: 0.3, shadowOffset: {width: 0, height: 2}, elevation: 2
+  },
+});
 
 export default HomeScreen;
